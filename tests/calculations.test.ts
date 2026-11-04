@@ -1,0 +1,12 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { calculateAttendance, attendancePercentage, localDate } from '../src/features/attendance/calculations';
+import {employeeSchema} from '../src/features/employees/schema';
+const schedule={start:'09:00',end:'17:00',requiredMinutes:420,graceMinutes:5,breakMinutes:60};
+const local=(s:string)=>new Date(s).toISOString();
+test('on-time shift, break and overtime',()=>{const r=calculateAttendance('2026-05-01',local('2026-05-01T09:00:00'),local('2026-05-01T18:00:00'),schedule);assert.equal(r.totalWorkingMinutes,480);assert.equal(r.overtimeMinutes,60);assert.equal(r.status,'present');});
+test('grace is a threshold; early departure',()=>{const r=calculateAttendance('2026-05-01',local('2026-05-01T09:06:00'),local('2026-05-01T16:45:00'),schedule);assert.equal(r.lateMinutes,6);assert.equal(r.earlyDepartureMinutes,15);assert.equal(r.status,'late');});
+test('incomplete and reversed times',()=>{assert.equal(calculateAttendance('2026-05-01',local('2026-05-01T09:00:00'),null,schedule).status,'incomplete');assert.throws(()=>calculateAttendance('2026-05-01',local('2026-05-01T09:00:00'),local('2026-05-01T08:00:00'),schedule));});
+test('overnight schedule',()=>{const r=calculateAttendance('2026-05-01',local('2026-05-01T22:00:00'),local('2026-05-02T06:00:00'),{...schedule,start:'22:00',end:'06:00'});assert.equal(r.earlyDepartureMinutes,0);assert.equal(r.totalWorkingMinutes,420);});
+test('attendance ratio and dates',()=>{assert.equal(attendancePercentage(3,4),75);assert.equal(attendancePercentage(0,0),null);assert.throws(()=>attendancePercentage(5,4));assert.equal(localDate(new Date(2026,0,2)),'2026-01-02');});
+test('employee validation rejects invalid date and empty code',()=>{const e={employeeCode:'EMP-1',firstName:'A',lastName:'B',fatherName:'',nationalId:'001',companyCode:'',bankAccount:'',phoneNumber:'',department:'',jobTitle:'',hireDate:'2026-02-29',notes:'',isActive:true};assert.equal(employeeSchema.safeParse(e).success,false);assert.equal(employeeSchema.safeParse({...e,hireDate:'2026-02-28'}).success,true);assert.equal(employeeSchema.safeParse({...e,hireDate:'2026-02-28',employeeCode:' '}).success,false);});
