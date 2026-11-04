@@ -1,0 +1,8 @@
+# Weekly matrix design
+
+- Dates use local calendar arithmetic at noon; week starts are stored in `app_settings.week_start` and default to Saturday for the Persian app. Gregorian ISO date strings key the SQLite records; display and date selection use `jalaali-js`.
+- One horizontal animated scroller contains a virtualized vertical list. A shared native-driven offset translates the name column and header; font-scale-aware row heights let FlatList virtualize and paginate by 40 active employees. This technique needs real Android testing for rendering, clipping and screen readers.
+- The database uses the existing employee/date uniqueness constraint and indexes; no schema migration or reset was required. Each page fetches only that page's employees and the selected week's records.
+- Tapping cycles `null → present → absent → on_leave → null`; Persian characters are presentation only. Each write and before/after audit record is transactional. Writes are serialized and stale records are rejected. UI changes are optimistic and rolled back/reloaded after an error.
+- Time-bearing, annotated, calculated, and special-status records are protected from matrix editing. Late and incomplete-with-check-in display `ح` but remain protected; other special statuses display `•`. Original check-in/out functionality is preserved separately. Manual present records contain no times or working-hour calculation and block check-in for that date until cleared.
+- Weekly export respects the current filters and reads a transactionally consistent snapshot in pages. It creates a generic XLSX, not a custom-template export. Workbook generation is in-memory and may block the UI on large datasets.
