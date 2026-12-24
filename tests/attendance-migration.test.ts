@@ -1,0 +1,30 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { MIGRATION_V2 } from '../src/database/migrations/v2';
+import { MIGRATION_V3 } from '../src/database/migrations/v3';
+
+test('v3 migration deletes legacy attendance and permits only remote/on-site daily rows', () => {
+  const source = readFileSync('src/database/db.ts', 'utf8');
+  const initial = source.match(/await tx\.execAsync\(`([\s\S]*?)`\)/)?.[1];
+  assert.ok(initial);
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys=ON;');
+  db.exec(initial);
+  db.prepare("INSERT INTO employees(id,employeeCode,firstName,lastName,hireDate,isActive,createdAt,updatedAt) VALUES('e','EMP-1','A','B','2026-01-01',1,'now','now')").run();
+  db.prepare("INSERT INTO attendance(id,employeeId,attendanceDate,status,createdAt,updatedAt) VALUES('old','e','2026-01-01','absent','now','now')").run();
+  assert.equal(db.prepare('SELECT count(*) AS n FROM attendance').get()?.n, 1);
+  db.exec(MIGRATION_V2);
+  db.exec(MIGRATION_V3);
+  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 3);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM attendance').get()?.n, 0);
+  const columns = (db.prepare('PRAGMA table_info(attendance)').all() as Array<{ name: string }>).map(row => row.name);
+  assert.deepEqual(columns, ['id', 'employeeId', 'attendanceDate', 'status', 'source', 'createdAt', 'updatedAt']);
+  const insert = db.prepare("INSERT INTO attendance(id,employeeId,attendanceDate,status,source,createdAt,updatedAt) VALUES(?,?,?,?,'daily','now','now')");
+  insert.run('remote-row', 'e', '2026-01-02', 'remote');
+  insert.run('onsite-row', 'e', '2026-01-03', 'on_site');
+  assert.throws(() => insert.run('bad-status', 'e', '2026-01-04', 'absent'));
+  assert.throws(() => insert.run('duplicate', 'e', '2026-01-02', 'on_site'));
+  db.close();
+});

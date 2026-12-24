@@ -1,15 +1,13 @@
 import JSZip from 'jszip';
 import {fromJalali,monthLength,monthNames,persianDigits} from '../../calendar/jalali';
+import {attendanceMark,type AttendanceStatus} from '../../attendance/model';
 
 export type MonthlyEmployee={id:string;firstName:string;lastName:string;nationalId:string|null;bankAccount:string};
-export type MonthlyRecord={employeeId:string;attendanceDate:string;status:string;checkInTime:string|null};
+export type MonthlyRecord={employeeId:string;attendanceDate:string;status:AttendanceStatus};
 export type MonthlyOptions={year:number;month:number;perSheet:number;gap:number;includeEmpty:boolean;header:string;footer:string;exportDate:string};
 
 function mark(row:MonthlyRecord):string {
-  if(row.status==='present'||row.status==='late'||(row.status==='incomplete'&&row.checkInTime))return 'ح';
-  if(row.status==='absent')return 'غ';
-  if(row.status==='on_leave')return 'د';
-  return '•';
+  return attendanceMark(row.status);
 }
 function printText(value:string,o:MonthlyOptions){
   return value.replace(/&/g,'&&').replace(/\{page\}/g,'&P').replace(/\{pages\}/g,'&N').replace(/\{date\}/g,o.exportDate).replace(/\{month\}/g,`${monthNames[o.month-1]} ${persianDigits(o.year)}`);
@@ -91,7 +89,7 @@ export async function monthlyWorkbook(employees:MonthlyEmployee[],records:Monthl
   }
   const selected=employees.filter(e=>o.includeEmpty||byEmployee.has(e.id));
   const daily=['نام','نام خانوادگی','کد ملی',...dates.map((_,i)=>persianDigits(i+1))];
-  const summary=['نام','نام خانوادگی','کد ملی','تعداد ح','تعداد د','شماره حساب'];
+  const summary=['نام','نام خانوادگی','کد ملی','تعداد حضوری','تعداد دورکاری','شماره حساب'];
   const summaryStart=daily.length+o.gap+1;
   const lastCol=summaryStart+summary.length-1;
   const widths:(number|undefined)[]=new Array(lastCol+1);
@@ -119,19 +117,19 @@ export async function monthlyWorkbook(employees:MonthlyEmployee[],records:Monthl
         cells.push({col:i+1,style:i===2?STYLE_BODY_TEXT:STYLE_BODY,value});
         cells.push({col:summaryStart+i,style:i===2?STYLE_BODY_TEXT:STYLE_BODY,value});
       });
-      let present=0,leave=0;
+      let onSite=0,remote=0;
       for(let d=0;d<length;d++){
         const value=statuses?.get(d);
         if(value){
           cells.push({col:d+4,style:STYLE_BODY,value});
-          if(value==='ح')present++;
-          if(value==='د')leave++;
+          if(value==='ح')onSite++;
+          if(value==='د')remote++;
         }else{
           cells.push({col:d+4,style:STYLE_BODY,value:null});
         }
       }
-      cells.push({col:summaryStart+3,style:STYLE_BODY,value:present});
-      cells.push({col:summaryStart+4,style:STYLE_BODY,value:leave});
+      cells.push({col:summaryStart+3,style:STYLE_BODY,value:onSite});
+      cells.push({col:summaryStart+4,style:STYLE_BODY,value:remote});
       cells.push({col:summaryStart+5,style:STYLE_BODY_TEXT,value:employee.bankAccount});
       rows.push(rowXml(cells,r));
     });
