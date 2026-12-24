@@ -5,7 +5,6 @@ import {useSQLiteContext} from 'expo-sqlite';
 import {Controller,useForm} from 'react-hook-form';
 import {employeeSchema,type EmployeeInput} from '../../features/employees/schema';
 import {getEmployee,nextCode,saveEmployee} from '../../database/db';
-import {localDate} from '../../features/attendance/calculations';
 import {Button, Field, Heading, Page, styles} from '../../components/ui';
 import {JalaliDateField} from '../../features/calendar/JalaliDateField';
 import {fa,safeError} from '../../i18n/fa';

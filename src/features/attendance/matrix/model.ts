@@ -1,15 +1,22 @@
-export type MatrixStatus='present'|'absent'|'on_leave';
-export type MatrixRecord={id:string;employeeId:string;attendanceDate:string;status:string;checkInTime:string|null;checkOutTime:string|null;totalWorkingMinutes:number;overtimeMinutes:number;lateMinutes:number;earlyDepartureMinutes:number;notes:string;source:string;scheduleSnapshot:string|null;createdAt:string;updatedAt:string};
-export function matrixStatus(record:MatrixRecord|null):MatrixStatus|null {
-  if(!record)return null;
-  if(record.status==='present'||record.status==='late'||(record.status==='incomplete'&&!!record.checkInTime))return 'present';
-  if(record.status==='absent')return 'absent';
-  if(record.status==='on_leave')return 'on_leave';
-  return null;
+import { attendanceMark, isAttendanceStatus, nextAttendanceStatus, type AttendanceRecord, type AttendanceStatus } from '../model';
+
+export type MatrixStatus = AttendanceStatus;
+export type MatrixRecord = AttendanceRecord;
+
+export function matrixStatus(record: MatrixRecord | null): MatrixStatus | null {
+  if (!record || !isAttendanceStatus(record.status)) return null;
+  return record.status;
 }
-export function matrixEditable(record:MatrixRecord|null):boolean {
-  if(!record)return true;
-  return (record.status==='present'||record.status==='absent'||record.status==='on_leave') && !record.checkInTime&&!record.checkOutTime&&!record.scheduleSnapshot&&!record.notes && record.totalWorkingMinutes===0&&record.overtimeMinutes===0&&record.lateMinutes===0&&record.earlyDepartureMinutes===0;
+
+/** All records in schema v3 are simple location records and can be edited. */
+export function matrixEditable(record: MatrixRecord | null): boolean {
+  return record === null || isAttendanceStatus(record.status);
 }
-export function nextStatus(status:MatrixStatus|null):MatrixStatus|null{return status===null?'present':status==='present'?'absent':status==='absent'?'on_leave':null;}
-export function displayStatus(record:MatrixRecord|null):string {const status=matrixStatus(record);return status==='present'?'ح':status==='absent'?'غ':status==='on_leave'?'د':record?'•':'—';}
+
+export function nextStatus(status: MatrixStatus | null): MatrixStatus | null {
+  return nextAttendanceStatus(status);
+}
+
+export function displayStatus(record: MatrixRecord | null): string {
+  return record ? attendanceMark(record.status) : '—';
+}
