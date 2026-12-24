@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';
+import React,{useState} from 'react';
 import {Modal,Pressable,ScrollView,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {fromJalali,monthLength,latinDigits,monthNames,persianDigits,toJalali,weekdayShort} from './jalali';
 import {localDate} from '../attendance/calculations';
@@ -8,7 +8,8 @@ import {fa} from '../../i18n/fa';
 /** UI month grid uses jalaali-js for all conversions and month lengths. */
 export function JalaliDatePicker({visible,value,onChange,onClose}:{visible:boolean;value:string;onChange:(iso:string)=>void;onClose:()=>void}){
  const [month,setMonth]=useState(()=>toJalali(value));const [year,setYear]=useState(()=>String(toJalali(value).jy));const {height,width,fontScale}=useWindowDimensions();
- useEffect(()=>{if(visible)setMonth(toJalali(value))},[visible,value]);useEffect(()=>{setYear(String(month.jy))},[month.jy]);
+ const syncKey=visible?value:'';const [prevSyncKey,setPrevSyncKey]=useState(syncKey);if(syncKey!==prevSyncKey){setPrevSyncKey(syncKey);if(visible)setMonth(toJalali(value))}
+ const [prevJy,setPrevJy]=useState(month.jy);if(prevJy!==month.jy){setPrevJy(month.jy);setYear(String(month.jy))}
  const chooseYear=()=>{const parsed=Number(year);if(Number.isInteger(parsed)&&parsed>=1&&parsed<=3176)setMonth(current=>({...current,jy:parsed,jd:1}));else setYear(String(month.jy))};
  const move=(delta:number)=>setMonth(current=>{let y=current.jy,m=current.jm+delta;if(m<1){m=12;y--}if(m>12){m=1;y++}if(y<1||y>3176)return current;return {jy:y,jm:m,jd:1}});
  const first=fromJalali(month.jy,month.jm,1);const padding=(parseLocalDay(first).getDay()+1)%7;const days=monthLength(month.jy,month.jm);const cells=Array.from({length:Math.ceil((padding+days)/7)*7},(_,i)=>i-padding+1);

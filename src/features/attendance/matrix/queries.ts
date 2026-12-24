@@ -8,7 +8,7 @@ export async function getMatrixPage(db:MatrixReader,start:string,end:string,sear
   const term=`%${search.trim().replace(/[\\%_]/g,'\\$&')}%`;
   const people=await db.getAllAsync<MatrixEmployee>(`SELECT id,employeeCode,firstName,lastName,department FROM employees WHERE isActive=1 AND (firstName LIKE ? ESCAPE '\\' OR lastName LIKE ? ESCAPE '\\' OR (firstName||' '||lastName) LIKE ? ESCAPE '\\' OR employeeCode LIKE ? ESCAPE '\\' OR phoneNumber LIKE ? ESCAPE '\\') AND (?='' OR department=?) ORDER BY lastName COLLATE NOCASE,firstName COLLATE NOCASE,id LIMIT ? OFFSET ?`,term,term,term,term,term,department,department,limit,offset);
   if(!people.length)return [];
-  const records=await db.getAllAsync<MatrixRecord>(`SELECT id,employeeId,attendanceDate,status,checkInTime,checkOutTime,totalWorkingMinutes,overtimeMinutes,lateMinutes,earlyDepartureMinutes,notes,source,scheduleSnapshot,createdAt,updatedAt FROM attendance WHERE attendanceDate>=? AND attendanceDate<=? AND employeeId IN (${people.map(()=>'?').join(',')})`,start,end,...people.map(p=>p.id));
+  const records=await db.getAllAsync<MatrixRecord>(`SELECT id,employeeId,attendanceDate,status,source,createdAt,updatedAt FROM attendance WHERE attendanceDate>=? AND attendanceDate<=? AND employeeId IN (${people.map(()=>'?').join(',')})`,start,end,...people.map(p=>p.id));
   const map=new Map(people.map(employee=>[employee.id,{employee,days:{} as Record<string,MatrixRecord>} ]));
   for(const record of records){const row=map.get(record.employeeId);if(row)row.days[record.attendanceDate]=record;}
   return people.map(p=>map.get(p.id)!);

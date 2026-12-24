@@ -14,7 +14,7 @@ export interface TransactionalDatabase {
 }
 const tables={
   employees:['id','employeeCode','firstName','lastName','fatherName','nationalId','companyCode','bankAccount','phoneNumber','department','jobTitle','hireDate','salary','profilePhotoUri','notes','isActive','createdAt','updatedAt'],
-  attendance:['id','employeeId','attendanceDate','checkInTime','checkOutTime','totalWorkingMinutes','overtimeMinutes','lateMinutes','earlyDepartureMinutes','status','notes','source','scheduleSnapshot','createdAt','updatedAt'],
+  attendance:['id','employeeId','attendanceDate','status','source','createdAt','updatedAt'],
   departments:['id','name'],work_schedules:['id','name','config'],leaves:['id','employeeId','startDate','endDate','notes'],holidays:['id','holidayDate','name'],app_settings:['key','value'],audit_history:['id','entityType','entityId','action','details','createdAt'],
 } as const;
 type Table=keyof typeof tables;
@@ -25,7 +25,7 @@ export async function snapshotDatabase(db:TransactionalDatabase):Promise<BackupD
   let result:BackupData|undefined;
   await db.withExclusiveTransactionAsync(async tx=>{
     const version=await tx.getFirstAsync<{user_version:number}>('PRAGMA user_version');
-    if(version?.user_version!==2)throw new Error('Database version is not supported for backup.');
+    if(version?.user_version!==3)throw new Error('Database version is not supported for backup.');
     const check=await tx.getFirstAsync<{quick_check:string}>('PRAGMA quick_check');
     if(check?.quick_check!=='ok')throw new Error('Database integrity check failed; backup was not created.');
     if((await tx.getAllAsync<Record<string,unknown>>('PRAGMA foreign_key_check')).length)throw new Error('Database relationships are invalid; backup was not created.');
@@ -41,7 +41,7 @@ export async function restoreDatabase(db:TransactionalDatabase, data:BackupData)
   const validated=dataSchema.parse(data);
   await db.withExclusiveTransactionAsync(async tx=>{
     const version=await tx.getFirstAsync<{user_version:number}>('PRAGMA user_version');
-    if(version?.user_version!==2)throw new Error('The current database version is incompatible.');
+    if(version?.user_version!==3)throw new Error('The current database version is incompatible.');
     for(const table of deleteOrder)await tx.runAsync(`DELETE FROM ${table}`);
     for(const table of insertOrder){
       const columns:readonly string[]=tables[table];

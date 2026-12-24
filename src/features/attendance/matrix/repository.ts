@@ -1,7 +1,8 @@
 import * as Crypto from 'expo-crypto';
 import type {DB} from '../../../database/db';
 import {defaultWeekStart,type WeekStart} from './week';
-import {cycleInTransaction,type Expected} from './storage';
+import {cycleInTransaction,setInTransaction,type Expected} from './storage';
+import type {MatrixStatus} from './model';
 
 export {getMatrixPage,getDepartments} from './queries';
 export type {MatrixEmployee,MatrixRow} from './queries';
@@ -11,6 +12,10 @@ let queue:Promise<unknown>=Promise.resolve();
 export function cycleCell(db:DB,employeeId:string,date:string,expected:Expected){
   // Serialize writes from rapid taps in different cells to avoid SQLite writer lock races.
   const work=queue.catch(()=>undefined).then(()=>cycleInTransaction(db,employeeId,date,expected,Crypto.randomUUID(),Crypto.randomUUID(),new Date().toISOString()));
+  queue=work;return work;
+}
+export function setCellStatus(db:DB,employeeId:string,date:string,expected:Expected,status:MatrixStatus|null){
+  const work=queue.catch(()=>undefined).then(()=>setInTransaction(db,employeeId,date,expected,status,Crypto.randomUUID(),Crypto.randomUUID(),new Date().toISOString()));
   queue=work;return work;
 }
 export async function waitForMatrixWrites(){await queue.catch(()=>undefined);}

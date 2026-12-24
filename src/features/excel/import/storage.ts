@@ -1,5 +1,5 @@
 import type {Existing,Preview} from './model';
-import {employeeSchema} from '../../employees/schema';
+import {parseEmployeeInput} from '../../employees/schema';
 type Value=string|number|null;
 type Raw=Omit<Existing,'isActive'>&{isActive:number};
 export interface ImportTx{getFirstAsync<T>(sql:string,...params:string[]):Promise<T|null>;runAsync(sql:string,...params:Value[]):Promise<unknown>}
@@ -9,7 +9,7 @@ const fields=['employeeCode','firstName','lastName','fatherName','nationalId','c
 export async function commitImport(db:ImportDatabase,preview:Preview[],makeId:()=>string,now:string):Promise<{added:number;updated:number;skipped:number;invalid:number}>{
  const summary={added:0,updated:0,skipped:0,invalid:0};
  await db.withExclusiveTransactionAsync(async tx=>{
-  for(const row of preview){if(row.action==='error'){summary.invalid++;continue}if(row.action==='skip'){summary.skipped++;continue}if(!row.input)throw new Error('Invalid preview data.');const e=employeeSchema.parse(row.input);
+  for(const row of preview){if(row.action==='error'){summary.invalid++;continue}if(row.action==='skip'){summary.skipped++;continue}if(!row.input)throw new Error('Invalid preview data.');const parsed=parseEmployeeInput(row.input,row.existing?.employeeCode);if(!parsed.success)throw parsed.error;const e=parsed.data;
    const found=await tx.getFirstAsync<Raw>('SELECT id,employeeCode,firstName,lastName,fatherName,nationalId,companyCode,bankAccount,phoneNumber,department,jobTitle,hireDate,notes,isActive,updatedAt FROM employees WHERE employeeCode=? COLLATE NOCASE',e.employeeCode);
    if(row.action==='add'){
     if(found)throw new Error(`Employee code ${e.employeeCode} is now in use. Review the import again.`);
