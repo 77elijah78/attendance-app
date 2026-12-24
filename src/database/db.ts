@@ -1,6 +1,8 @@
 import * as SQLite from 'expo-sqlite';
 import * as Crypto from 'expo-crypto';
 import { localDate } from '../features/attendance/calculations';
+import { assertAttendanceDateAllowed } from '../features/attendance/dateRules';
+import { attendanceLockKey, attendanceLockedError } from '../features/attendance/locks';
 import type { AttendanceRecord, AttendanceStatus } from '../features/attendance/model';
 import { parseEmployeeInput, type Employee, type EmployeeInput } from '../features/employees/schema';
 import { nextNumericCode } from '../features/employees/code';
@@ -98,10 +100,13 @@ export async function employeeHistory(db: DB, employeeId: string): Promise<Atten
 
 /** Set, change, or clear one employee's location for one local calendar day. */
 export async function setAttendanceLocation(db: DB, employeeId: string, attendanceDate: string, status: AttendanceStatus | null) {
+  assertAttendanceDateAllowed(attendanceDate);
   const now = new Date().toISOString();
   await db.withExclusiveTransactionAsync(async tx => {
     const employee = await tx.getFirstAsync<{ id: string }>('SELECT id FROM employees WHERE id=? AND isActive=1', employeeId);
     if (!employee) throw new Error('Employee not found or inactive');
+    const lock = await tx.getFirstAsync<{ key: string }>('SELECT key FROM app_settings WHERE key=?', attendanceLockKey(employeeId, attendanceDate));
+    if (lock) throw new Error(attendanceLockedError);
     const old = await tx.getFirstAsync<AttendanceRecord>('SELECT id,employeeId,attendanceDate,status,source,createdAt,updatedAt FROM attendance WHERE employeeId=? AND attendanceDate=?', employeeId, attendanceDate);
     if (status === null) {
       if (old) await tx.runAsync('DELETE FROM attendance WHERE id=?', old.id);

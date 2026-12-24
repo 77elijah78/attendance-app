@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import type {DB} from '../../../database/db';
 import {defaultWeekStart,type WeekStart} from './week';
-import {cycleInTransaction,setInTransaction,type Expected} from './storage';
+import {cycleInTransaction,finalizeWeekInTransaction,setInTransaction,type Expected} from './storage';
 import type {MatrixStatus} from './model';
 
 export {getMatrixPage,getDepartments} from './queries';
@@ -16,6 +16,10 @@ export function cycleCell(db:DB,employeeId:string,date:string,expected:Expected)
 }
 export function setCellStatus(db:DB,employeeId:string,date:string,expected:Expected,status:MatrixStatus|null){
   const work=queue.catch(()=>undefined).then(()=>setInTransaction(db,employeeId,date,expected,status,Crypto.randomUUID(),Crypto.randomUUID(),new Date().toISOString()));
+  queue=work;return work;
+}
+export function finalizeWeek(db:DB,start:string,end:string){
+  const work=queue.catch(()=>undefined).then(()=>finalizeWeekInTransaction(db,start,end,Crypto.randomUUID(),new Date().toISOString()));
   queue=work;return work;
 }
 export async function waitForMatrixWrites(){await queue.catch(()=>undefined);}

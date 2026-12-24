@@ -6,8 +6,11 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import JSZip from 'jszip';
 import { addDays, defaultWeekStart, weekDates, weekStart } from '../src/features/attendance/matrix/week';
+import { localDate } from '../src/features/attendance/calculations';
+import { earliestAttendanceDate, isAttendanceDateAllowed } from '../src/features/attendance/dateRules';
+import { attendanceLockKey, lockedEmployeeIdsForDate } from '../src/features/attendance/locks';
 import { displayStatus, matrixStatus, nextStatus, type MatrixRecord } from '../src/features/attendance/matrix/model';
-import { cycleInTransaction, setInTransaction, type MatrixTransaction, type MatrixDatabase } from '../src/features/attendance/matrix/storage';
+import { cycleInTransaction, finalizeWeekInTransaction, setInTransaction, type MatrixTransaction, type MatrixDatabase } from '../src/features/attendance/matrix/storage';
 import { MIGRATION_V2 } from '../src/database/migrations/v2';
 import { MIGRATION_V3 } from '../src/database/migrations/v3';
 
@@ -56,15 +59,18 @@ test('cycle persists location changes, audits them, and rejects stale writes', a
   const dir = mkdtempSync(join(tmpdir(), 'matrix-'));
   const path = join(dir, 'data.db');
   try {
+    const today = localDate();
+    const date = addDays(today, -1);
+    const future = addDays(today, 1);
     let sqlite = newDb(path);
     let db = adapter(sqlite);
-    let r = await cycleInTransaction(db, 'e', '2026-01-01', null, 'r1', 'a1', '2026-01-01T00:00:01Z');
+    let r = await cycleInTransaction(db, 'e', date, null, 'r1', 'a1', '2026-01-01T00:00:01Z');
     assert.equal(r?.status, 'remote');
     assert.equal(displayStatus(r), 'د');
-    await assert.rejects(() => cycleInTransaction(db, 'e', '2026-01-01', null, 'r2', 'a2', '2026-01-01T00:00:02Z'), /changed elsewhere/);
-    r = await cycleInTransaction(db, 'e', '2026-01-01', exp(r), 'r2', 'a2', '2026-01-01T00:00:02Z');
+    await assert.rejects(() => cycleInTransaction(db, 'e', date, null, 'r2', 'a2', '2026-01-01T00:00:02Z'), /changed elsewhere/);
+    r = await cycleInTransaction(db, 'e', date, exp(r), 'r2', 'a2', '2026-01-01T00:00:02Z');
     assert.equal(displayStatus(r), 'ح');
-    r = await cycleInTransaction(db, 'e', '2026-01-01', exp(r), 'r3', 'a3', '2026-01-01T00:00:03Z');
+    r = await cycleInTransaction(db, 'e', date, exp(r), 'r3', 'a3', '2026-01-01T00:00:03Z');
     assert.equal(r, null);
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM attendance').get()?.n, 0);
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM audit_history').get()?.n, 3);
@@ -72,29 +78,97 @@ test('cycle persists location changes, audits them, and rejects stale writes', a
 
     sqlite = new DatabaseSync(path);
     db = adapter(sqlite);
-    r = await cycleInTransaction(db, 'e', '2026-01-01', null, 'r4', 'a4', '2026-01-01T00:00:04Z');
+    r = await cycleInTransaction(db, 'e', date, null, 'r4', 'a4', '2026-01-01T00:00:04Z');
     assert.equal(matrixStatus(r), 'remote');
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM audit_history').get()?.n, 4);
-    await assert.rejects(() => cycleInTransaction(db, 'e', '2026-01-02', null, 'r5', 'a1', 'now'), /UNIQUE/);
-    assert.equal(sqlite.prepare("SELECT count(*) AS n FROM attendance WHERE attendanceDate='2026-01-02'").get()?.n, 0);
+    await assert.rejects(() => cycleInTransaction(db, 'e', future, null, 'r5', 'a1', 'now'), /UNIQUE/);
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM attendance WHERE attendanceDate=?').get(future)?.n, 0);
     sqlite.close();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('explicit matrix buttons set the requested status and still reject stale writes', async () => {
+test('exact-set storage helper preserves compare-and-set behavior', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'matrix-set-'));
   try {
+    const date = addDays(localDate(), -1);
     const sqlite = newDb(join(dir, 'data.db'));
     const db = adapter(sqlite);
-    let record = await setInTransaction(db, 'e', '2026-01-01', null, 'on_site', 'r1', 'a1', '2026-01-01T00:00:01Z');
+    let record = await setInTransaction(db, 'e', date, null, 'on_site', 'r1', 'a1', '2026-01-01T00:00:01Z');
     assert.equal(record?.status, 'on_site');
-    record = await setInTransaction(db, 'e', '2026-01-01', exp(record), 'remote', 'r2', 'a2', '2026-01-01T00:00:02Z');
+    record = await setInTransaction(db, 'e', date, exp(record), 'remote', 'r2', 'a2', '2026-01-01T00:00:02Z');
     assert.equal(record?.status, 'remote');
-    await assert.rejects(() => setInTransaction(db, 'e', '2026-01-01', null, 'on_site', 'r3', 'a3', 'now'), /changed elsewhere/);
-    record = await setInTransaction(db, 'e', '2026-01-01', exp(record), null, 'r4', 'a4', '2026-01-01T00:00:03Z');
+    await assert.rejects(() => setInTransaction(db, 'e', date, null, 'on_site', 'r3', 'a3', 'now'), /changed elsewhere/);
+    record = await setInTransaction(db, 'e', date, exp(record), null, 'r4', 'a4', '2026-01-01T00:00:03Z');
     assert.equal(record, null);
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM attendance').get()?.n, 0);
     assert.deepEqual(sqlite.prepare('SELECT action FROM audit_history ORDER BY rowid').all().map(row => row.action), ['location_set', 'location_set', 'location_set']);
+    sqlite.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('attendance window includes today and the previous nine days, with no future upper bound', () => {
+  const today = '2026-12-10';
+  assert.equal(earliestAttendanceDate(today), '2026-12-01');
+  assert.equal(isAttendanceDateAllowed('2026-12-01', today), true);
+  assert.equal(isAttendanceDateAllowed('2026-11-30', today), false);
+  assert.equal(isAttendanceDateAllowed(today, today), true);
+  assert.equal(isAttendanceDateAllowed('2026-12-11', today), true);
+  assert.equal(isAttendanceDateAllowed('2027-01-01', today), true);
+  assert.equal(isAttendanceDateAllowed('invalid', today), false);
+});
+
+test('attendance writes reject the eleventh prior day but accept future dates', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'matrix-window-'));
+  try {
+    const sqlite = newDb(join(dir, 'data.db'));
+    const db = adapter(sqlite);
+    const today = localDate();
+    const tooOld = addDays(today, -10);
+    const future = addDays(today, 30);
+    await assert.rejects(() => cycleInTransaction(db, 'e', tooOld, null, 'old', 'old-audit', 'now'), /before the last 10 days/);
+    const record = await cycleInTransaction(db, 'e', future, null, 'future', 'future-audit', 'now');
+    assert.equal(record?.status, 'remote');
+    sqlite.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('week finalization locks existing rows only and leaves blank cells editable', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'matrix-finalize-'));
+  try {
+    const sqlite = newDb(join(dir, 'data.db'));
+    const db = adapter(sqlite);
+    const today = localDate();
+    const start = addDays(today, -2);
+    const end = addDays(today, 2);
+    const date = addDays(today, -1);
+    const blank = addDays(today, 0);
+    const outside = addDays(today, 7);
+    sqlite.prepare('INSERT INTO employees(id,employeeCode,firstName,lastName,hireDate,isActive,createdAt,updatedAt) VALUES(?,?,?,?,?,?,?,?)').run('f', 'EMP-2', 'C', 'D', '2026-01-01', 1, 'now', 'now');
+    const insert = sqlite.prepare("INSERT INTO attendance(id,employeeId,attendanceDate,status,source,createdAt,updatedAt) VALUES(?,?,?,?,'matrix','now','now')");
+    insert.run('locked-e', 'e', date, 'remote');
+    insert.run('locked-f', 'f', date, 'on_site');
+    insert.run('outside', 'e', outside, 'remote');
+    const reader = { async getAllAsync<T>(q: string, ...args: (string | number)[]) { return sqlite.prepare(q).all(...args) as T[]; } };
+
+    assert.equal(await finalizeWeekInTransaction(db, start, end, 'finalize-1', 'now'), 2);
+    assert.deepEqual(Array.from(await lockedEmployeeIdsForDate(reader, date)).sort(), ['e', 'f']);
+    assert.ok(sqlite.prepare('SELECT key FROM app_settings WHERE key=?').get(attendanceLockKey('e', date)));
+    assert.equal((await lockedEmployeeIdsForDate(reader, blank)).size, 0);
+    assert.equal((await lockedEmployeeIdsForDate(reader, outside)).size, 0);
+    assert.equal(await finalizeWeekInTransaction(db, start, end, 'finalize-2', 'now'), 0);
+
+    const lockedRow = sqlite.prepare('SELECT id,employeeId,attendanceDate,status,source,createdAt,updatedAt FROM attendance WHERE employeeId=? AND attendanceDate=?').get('e', date) as MatrixRecord;
+    await assert.rejects(() => cycleInTransaction(db, 'e', date, exp(lockedRow), 'locked-write', 'locked-audit', 'now'), /finalized/);
+    const blankRecord = await cycleInTransaction(db, 'e', blank, null, 'blank-record', 'blank-audit', 'now');
+    assert.equal(blankRecord?.status, 'remote');
+    await assert.rejects(() => finalizeWeekInTransaction(db, start, end, 'finalize-1', 'now'), /UNIQUE/);
+    assert.equal((await lockedEmployeeIdsForDate(reader, blank)).size, 0);
+
+    const { getMatrixPage } = await import('../src/features/attendance/matrix/queries');
+    const rows = await getMatrixPage(reader, start, end, '', '', 0, 40);
+    const employeeRow = rows.find(row => row.employee.id === 'e');
+    assert.equal(employeeRow?.locked?.[date], true);
+    assert.equal(employeeRow?.locked?.[blank], undefined);
     sqlite.close();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

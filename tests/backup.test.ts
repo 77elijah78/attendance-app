@@ -9,6 +9,7 @@ import { parseBackup, sealBackup, type BackupData } from '../src/features/backup
 import { MIGRATION_V2 } from '../src/database/migrations/v2';
 import { MIGRATION_V3 } from '../src/database/migrations/v3';
 import { snapshotDatabase, restoreDatabase, type Transaction, type TransactionalDatabase } from '../src/features/backup/database';
+import { attendanceLockKey } from '../src/features/attendance/locks';
 
 const hash = async (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
 const employee = { id: 'employee-1', employeeCode: 'EMP-0001', firstName: 'A', lastName: 'B', fatherName: 'F', nationalId: '00123', companyCode: 'C', bankAccount: '0008', phoneNumber: '', department: '', jobTitle: '', hireDate: '2026-01-01', salary: null, profilePhotoUri: null, notes: '', isActive: 1 as const, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
@@ -80,6 +81,24 @@ test('restore round trips every table, survives reopening and rolls back a const
     await assert.rejects(() => restoreDatabase(db, badReference));
     assert.deepEqual(await snapshotDatabase(db), original);
     await restoreDatabase(db, empty()); assert.deepEqual(await snapshotDatabase(db), empty()); sqlite.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('finalized attendance lock keys survive v3 backup and restore', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'attendance-lock-backup-'));
+  try {
+    const sqlite = newDatabase(join(dir, 'data.db'));
+    const db = dbAdapter(sqlite);
+    const data = fixture();
+    const key = attendanceLockKey(employee.id, '2026-01-01');
+    data.app_settings.push({ key, value: '2026-01-01T00:00:00.000Z' });
+    await restoreDatabase(db, data);
+    const snapshot = await snapshotDatabase(db);
+    assert.ok(snapshot.app_settings.some(setting => setting.key === key));
+    const sealed = await sealBackup(snapshot, hash, '2026-01-02T00:00:00.000Z');
+    const parsed = await parseBackup(JSON.stringify(sealed), hash);
+    assert.deepEqual(parsed.data.app_settings, snapshot.app_settings);
+    sqlite.close();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

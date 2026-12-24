@@ -8,7 +8,7 @@ export function matrixStatus(record: MatrixRecord | null): MatrixStatus | null {
   return record.status;
 }
 
-/** All records in schema v3 are simple location records and can be edited. */
+/** Schema v3 records have a simple location; persistent finalization is checked separately. */
 export function matrixEditable(record: MatrixRecord | null): boolean {
   return record === null || isAttendanceStatus(record.status);
 }

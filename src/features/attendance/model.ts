@@ -16,7 +16,7 @@ export function isAttendanceStatus(value: string): value is AttendanceStatus {
   return (attendanceStatuses as readonly string[]).includes(value);
 }
 
-/** Legacy cycle helper retained for callers; the matrix UI sets an exact status with explicit buttons. */
+/** Tap-to-cycle order: blank → remote → on-site → blank. */
 export function nextAttendanceStatus(status: AttendanceStatus | null): AttendanceStatus | null {
   return status === null ? 'remote' : status === 'remote' ? 'on_site' : null;
 }
