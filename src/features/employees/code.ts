@@ -21,7 +21,7 @@ function incrementDecimal(value: string): string {
   return digits.join('');
 }
 
-/** Return max(existing numeric codes) + 1, starting at 0 when none exist. */
+/** Return max(existing numeric codes) + 1, starting at 1 when none exist. */
 export function nextNumericCode(codes: Iterable<string>): string {
   let maximum: string | null = null;
   for (const code of codes) {
@@ -32,5 +32,5 @@ export function nextNumericCode(codes: Iterable<string>): string {
       maximum = canonical;
     }
   }
-  return maximum === null ? '0' : incrementDecimal(maximum);
+  return maximum === null ? '1' : incrementDecimal(maximum);
 }

@@ -1,32 +1,32 @@
 # App icon and splash screen
 
-`app.json` is the source of truth for the native assets. Replace the files below (or change the corresponding paths), then create a new native development/production build. Reloading JavaScript in Expo Go does not replace the installed app's icon or splash screen.
+`app.json` is the source of truth for the native assets. The selected custom artwork features the Persian letter **س** with a calendar/check-mark motif. Replace or regenerate the files below and create a new native development/production build; reloading JavaScript in Expo Go does not replace the installed app's icon or splash screen.
 
 ## Main and iOS icon
 
-- Replace `assets/images/icon.png` with a square **1024 × 1024 PNG**. This is the main `expo.icon` asset.
-- The current iOS configuration, `expo.ios.icon`, points to `assets/expo.icon/`. That directory contains `icon.json` and the images referenced by it. Replace those images and edit `icon.json` if you use the iOS icon-composer format.
-- For a single-PNG iOS icon, you can instead set `expo.ios.icon` to `./assets/images/icon.png` and remove the iOS icon-composer directory reference. Keep the image at 1024 × 1024 and avoid transparency where Apple requires an opaque icon.
+- `assets/images/icon.png` is the main icon and is configured as a square **1024 × 1024 PNG**.
+- `expo.ios.icon` now points directly to `./assets/images/icon.png`, so iOS uses the same selected artwork without the legacy icon-composer directory.
+- Keep the image square and opaque for Apple's icon requirements.
 
 ## Android adaptive icon
 
 The `expo.android.adaptiveIcon` settings use these files:
 
-- `assets/images/android-icon-foreground.png` — transparent foreground artwork, currently 512 × 512.
-- `assets/images/android-icon-background.png` — background artwork, currently 512 × 512.
-- `assets/images/android-icon-monochrome.png` — transparent monochrome/themed-icon artwork, currently 432 × 432.
-
-Replace all three with your artwork, keeping the foreground and monochrome important content inside Android's adaptive-icon safe zone. You can also change `backgroundColor` in `app.json`; the configured background image takes precedence when present.
+- `assets/images/android-icon-foreground.png` — transparent foreground artwork, **512 × 512**, derived from the selected icon and kept inside Android's adaptive-icon safe area.
+- `assets/images/android-icon-background.png` — matching blue/teal gradient background, **512 × 512**.
+- `assets/images/android-icon-monochrome.png` — transparent monochrome/themed-icon artwork, **432 × 432**.
+- `backgroundColor` is `#123B67`; the configured background image takes precedence when present.
 
 ## Splash screen
 
-The `expo-splash-screen` plugin in `app.json` currently uses:
+The `expo-splash-screen` plugin in `app.json` uses:
 
-- image: `./assets/images/splash-icon.png`
-- `imageWidth`: `76`
-- `backgroundColor`: `#208AEF`
+- image: `./assets/images/splash-icon.png` (**1024 × 1024 PNG**)
+- `imageWidth`: `200`
+- `resizeMode`: `contain`
+- `backgroundColor`: `#0B2545`
 
-Replace `splash-icon.png` with your splash artwork (a transparent square PNG works well), then adjust `imageWidth` and `backgroundColor` as needed. If you use another image, update the plugin's `image` path instead.
+The selected splash artwork features the same **س** and calendar/check-mark visual language as the app icon.
 
 ## Rebuild and verify
 
